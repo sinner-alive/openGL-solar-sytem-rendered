@@ -1,0 +1,13 @@
+{
+    "cmake.sourceDirectory": "${workspaceFolder}/engine",
+    "C_Cpp.default.includePath": [
+        "${workspaceFolder}/engine/include",
+        "${workspaceFolder}/engine/imgui",
+        "${workspaceFolder}/engine/imgui/backends",
+        "${workspaceFolder}/engine/glad/include",
+        "/opt/homebrew/opt/glfw/include",
+        "/opt/homebrew/include"
+    ],
+    "C_Cpp.default.cppStandard": "c++17",
+    "C_Cpp.default.intelliSenseMode": "macos-clang-arm64"
+}
