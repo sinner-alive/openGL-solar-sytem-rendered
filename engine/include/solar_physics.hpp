@@ -18,8 +18,8 @@ public:
     // call once: circular speed perpendicular to r
     void initCircularVelocity(const glm::dvec3 &startPos ,
                               const glm::dvec3 &sunPos = glm::dvec3(0.0) ,
-                              double mass = MASS){
-        centralMass = mass ;
+                              long double mass = MASS){
+        centralMass = mass * MASS ;
         r = startPos - sunPos ;
         double rmag = glm::length(r) ;
         if(rmag <= 0.0) return ;

@@ -118,24 +118,27 @@ struct objectDef {
     const char *name ;
     double semiMajorAU ;
     float  sizeScale ;
+    long double mass ;
 } ;
 const objectDef objects[] = {
-    {"mercury" , 0.38710 , 0.383f} ,   //   4,879 km
-    {"venus"   , 0.72333 , 0.950f} ,   //  12,104 km
-    {"earth"   , 1.00000 , 1.000f} ,   //  12,742 km
-    {"mars"    , 1.52371 , 0.532f} ,   //   6,779 km
-    {"jupiter" , 5.20288 , 10.97f} ,   // 139,820 km
-    {"saturn"  , 9.53667 , 9.14f}  ,   // 116,460 km
-    {"uranus"  , 19.1892 , 3.98f}  ,   //  50,724 km
-    {"neptune" , 30.0699 , 3.87f}  ,   //  49,244 km
-    {"moon"    , 0.00257 , 0.2727f}, // 384,400 km from Earth (not Sun); 1,737.4 km / 6,371 km
-    // {"blackhole", 1.688e9,       1880.0f} // sagitarious is vermuch light years ahead
+    {"blackhole", 0.0     , 1880.0f , 4.297e6L} ,        // centre
+    {"sun"     , 10.0f , 109.3f  , 1.0L} ,             // 26,700 ly from the black hole
+    {"mercury" , 0.38710 , 0.383f  , 1.660096e-7L} ,    //   4,879 km
+    {"venus"   , 0.72333 , 0.950f  , 2.447825e-6L} ,    //  12,104 km
+    {"earth"   , 1.00000 , 1.000f  , 3.003369e-6L} ,    //  12,742 km
+    {"mars"    , 1.52371 , 0.532f  , 3.227106e-7L} ,    //   6,779 km
+    {"jupiter" , 5.20288 , 10.97f  , 9.545889e-4L} ,    // 139,820 km
+    {"saturn"  , 9.53667 , 9.14f   , 2.858134e-4L} ,    // 116,460 km
+    {"uranus"  , 19.1892 , 3.98f   , 4.365602e-5L} ,    //  50,724 km
+    {"neptune" , 30.0699 , 3.87f   , 5.150264e-5L} ,    //  49,244 km
+    {"moon"    , 0.00257 , 0.2727f , 3.692230e-8L} ,    // 384,400 km from Earth
 } ;
 
 // planet struct 
 struct spaceBody {
     Model *model ;
     Object *object ;
+    long double mass ;
     glm::dvec3 pos ;      // physics position in metres
     float sizeScale ;
     int centerIndex = -1 ;     // -1 = sun, otherwise index into bodys
@@ -185,38 +188,39 @@ int main (){
 
 
 
-    // creating shader for sun and Planets ;
-    Shader *sunShader = new Shader("shaders/sunfrag.glsl" , "shaders/sunvert.glsl") ;
+    // creating shader for all bodies ;
     Shader *planetShader = new Shader("shaders/planetfrag.glsl" , "shaders/planetvert.glsl") ;
-
-    // load the sun (drawn on its own, exactly as before)
-    Model *sun = new Model("../models/sun.glb") ;
 
 
     // the physics works in real metres and seconds, the scene does not, so convert at the boundary:
     //   1 AU of real orbit = 10 scene units -> earth at 10 units, mercury 3.87, neptune 300.7
     //   1 real second = 3.2 years          -> earth's 31.6 year orbit takes ~10 s on screen
-    constexpr double EARTH_SUN_DISTANCE_M = 149597870700.0 ;
-    constexpr double SCENE_UNITS_PER_METRE = 1.0 / EARTH_SUN_DISTANCE_M ;
-    constexpr double ORBIT_SCALE = 10.0 ;
+    constexpr double ORBIT_SCALE = 20.0 ;
     constexpr double TIME_SCALE = 1.0e8 ;
-
+    
     // real sizes can't all fit on screen (the sun is 109x earth), so compress them:
     //   displaySize = realRatio ^ 0.4  ->  sun 6.54, jupiter 2.61, earth 1.00
     // p = 1.0 would be true scale (unviewable), p -> 0 makes everything equal.
     constexpr float SIZE_COMPRESSION = 0.4f ;
-
-    // the moon orbits the earth, so find where the earth sits in the table
-    int earthIndex = -1 ;
-    for(int i = 0 ; i < int(sizeof(objects) / sizeof(objects[0])) ; ++i)
+    
+    // store the earth , sun and black hole index for revolving them ;
+    int earthIndex = -1 , sunIndex = -2 , blackholeIndex = -3 ;
+    for(int i = 0 ; i < int(sizeof(objects) / sizeof(objects[0])) ; ++i){
         if(std::string(objects[i].name) == "earth") earthIndex = i ;
-
+        if(std::string(objects[i].name) == "sun") sunIndex = i ;
+        if(std::string(objects[i].name) == "blackhole") blackholeIndex = i ;
+    }
+    
     // the real earth-moon distance (0.00257 AU) is only 0.0257 scene units, which
     // sits inside the drawn earth (radius 0.5). physics still uses that distance,
     // so the moon keeps its real 27.3 day period; only the drawing is blown up.
     constexpr double MOON_DISPLAY_DISTANCE = 2.0 ;   // scene units from earth
-    constexpr double EARTH_MASS = 5.9722e24 ;        // kg
-
+    // constexpr double EARTH_MASS = 5.9722e24 ;        // kg
+    // sun mass is already added in the solar_physics.hpp
+    constexpr double sunPosition = 1.688e9 ;         // it is in AU 
+    constexpr double EARTH_SUN_DISTANCE_M = 149597870700.0 ; // 1 AU = distance in meters 
+    constexpr double SCENE_UNITS_PER_METRE = 1.0 / EARTH_SUN_DISTANCE_M ;
+    
     std::vector<spaceBody> bodys ;
     for(auto &object : objects){
         spaceBody curr ;
@@ -230,12 +234,19 @@ int main (){
             // the real distance (stretched by the same ORBIT_SCALE as the planets)
             // so it circles earth 13.4 times per earth year, like the real one.
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , EARTH_MASS) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
             // drawing blows that distance up so the moon clears the earth mesh
             curr.displayScale = MOON_DISPLAY_DISTANCE / (object.semiMajorAU * ORBIT_SCALE) ;
-        } else {
+        }
+        else if(std::string(object.name) == "sun"){
+            curr.centerIndex = blackholeIndex ;
+            curr.pos = glm::dvec3(object.semiMajorAU * EARTH_SUN_DISTANCE_M * sunPosition , 0.0 , 0.0) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
+        } 
+        else {
+            curr.centerIndex = sunIndex ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
         }
         bodys.push_back(curr) ;
     }
@@ -253,23 +264,12 @@ int main (){
         glClearColor(0.02f , 0.02f , 0.05f , 1.0f) ;
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT) ;
 
-        /////////////////////////////////Entire sun position and view and sun shader using /////////////
-        sunShader->useProgram();
-        glm::mat4 sunModel = glm::mat4(1.0f) ;
-        sunModel = glm::translate(sunModel , glm::vec3(0.0f , 0.0f , 0.0f)) ;
-        sunModel = glm::scale(sunModel , glm::vec3(std::pow(109.3f , SIZE_COMPRESSION))) ;   // 109.3x earth, compressed -> 6.54
 
         glm::mat4 view = camera->getViewMatrix() ;
         glm::mat projection = glm::perspective(glm::radians(camera->Zoom), SCR_WIDTH / SCR_HEIGHT, 0.1f, 1000.0f) ;
-        
-        glUniformMatrix4fv(glGetUniformLocation(sunShader->ID, "model"), 1, GL_FALSE, glm::value_ptr(sunModel));
-        glUniformMatrix4fv(glGetUniformLocation(sunShader->ID, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(sunShader->ID, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
-        sun->Draw(*sunShader) ;
 
-        ///////////////////////////////////////////////////////////////////////////////
 
-        /////////////////////////////////Every planet /////////////////////
+        /////////////////////////////////Every Bodies /////////////////////
         planetShader->useProgram() ;
         glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "view"), 1, GL_FALSE, glm::value_ptr(view));
         glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
@@ -299,7 +299,6 @@ int main (){
         glfwSwapBuffers(window) ;
         glfwPollEvents() ;
     }
-    delete sunShader ;
     delete planetShader ;
     glfwDestroyWindow(window) ;
     glfwTerminate() ;
