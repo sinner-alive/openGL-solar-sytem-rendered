@@ -1,0 +1,51 @@
+#pragma once
+
+#include <cmath>
+#include <glm/glm.hpp>
+
+class Object {
+public:
+    static constexpr double G = 6.67430e-11 ;
+
+    // sun mass (kg), the only mass that pulls in this model
+    static constexpr double MASS = 1.9885e30 ;
+
+    glm::dvec3 r{0.0 , 0.0 , 0.0} ;     // sun -> body, metres
+    glm::dvec3 vel{0.0 , 0.0 , 0.0} ;   // m/s
+    bool initialized = false ;
+
+    // call once: circular speed perpendicular to r
+    void initCircularVelocity(const glm::dvec3 &startPos ,
+                              const glm::dvec3 &sunPos = glm::dvec3(0.0)){
+        r = startPos - sunPos ;
+        double rmag = glm::length(r) ;
+        if(rmag <= 0.0) return ;
+
+        double speed = std::sqrt((G * MASS) / rmag) ;
+
+        // perpendicular to +X in the XZ plane
+        vel = glm::dvec3(0.0 , 0.0 , speed) ;
+        initialized = true ;
+    }
+
+    // advance by deltaTime seconds, return the new position
+    glm::dvec3 getRotationalPosition(const glm::dvec3 &currPos ,
+                                     double deltaTime ,
+                                     const glm::dvec3 &sunPos = glm::dvec3(0.0)){
+        if(!initialized){
+            initCircularVelocity(currPos , sunPos) ;
+        }
+
+        r = currPos - sunPos ;
+        double rmagSq = glm::dot(r , r) ;
+        double rmag = std::sqrt(rmagSq) ;
+        if(rmag <= 0.0 || deltaTime <= 0.0) return currPos ;
+
+        // inward acceleration: a = -(G*M / r^3) * r
+        glm::dvec3 acc = (-(G * MASS) / (rmagSq * rmag)) * r ;
+
+        // semi-implicit Euler
+        vel += acc * deltaTime ;
+        return currPos + vel * deltaTime ;
+    }
+} ;

@@ -1,67 +1,76 @@
-# CosmosEngine
+# ArchRenderer
 
-A real-time 3D orbital mechanics and celestial rendering engine built in C++17 with OpenGL 4.1 Core Profile, GLFW, GLAD, GLM, Assimp, and Dear ImGui. Built on macOS (`clang++`) around Newtonian gravity, exact physical ratios, separate emissive and lit GLSL shaders, and clean model and camera transformations.
+ArchRenderer is a real-time 3D rendering project built with C++, OpenGL, GLFW, GLM, and Assimp. It loads and renders 3D models with lighting, camera controls, and a cubemap skybox. An Electron-based desktop interface is also included.
 
 ## Features
 
-- **Newtonian Orbital & Spin Physics (`Object` class):** Computes gravitational acceleration, circular orbital velocity ($v = \sqrt{\frac{GM}{r}}$ or two-body circular velocity), time-stepped trajectories, axial tilt, and self-axis rotation in `double` precision using SI units before converting coordinates to `float` for OpenGL matrices.
-- **Exact Mass, Distance & Size Ratios:** Preserves true physical ratios—including the ~109.3:1 Sun-to-Earth diameter ratio, exact mass proportions, and configurable render-unit scaling (`metersPerRenderUnit`) so orbital math remains accurate while camera framing stays practical.
-- **Separate GLSL Shader Programs:** Uses dedicated vertex and fragment shaders for an emissive, unlit Sun and lit orbiting bodies (Earth and other celestial meshes) driven by per-object `model` matrices (`translate` -> `tilt` -> `spin` -> `scale`), `view`, `projection`, and lighting uniforms.
-- **3D Model & Texture Loading via Assimp:** Loads `.glb`/`.gltf`, `.obj`, and other Assimp-supported meshes and textures, with bounding-box checks for native model dimensions.
-- **Free-Fly Camera & Dear ImGui UI:** Supports mouse look, scroll-wheel FOV adjustment, keyboard movement, and Dear ImGui controls with cursor toggling.
+- Load and render 3D model formats supported by Assimp.
+- Orbit the view with mouse look and move the camera with the keyboard.
+- Apply diffuse and specular lighting.
+- Render a cubemap skybox.
+- Display a sun model in the scene.
 
 ## Requirements
 
-- **CMake** 3.20 or newer
-- **C++17 Compiler** (e.g., Apple Clang / `clang++`)
-- **OpenGL** 4.1+
-- **GLFW 3**, **GLM**, and **Assimp** (installed via Homebrew on macOS or your system package manager)
-- **GLAD** and **Dear ImGui** included under `engine/`
+- CMake 3.20 or newer
+- A C++17 compiler
+- OpenGL
+- GLFW 3
+- GLM
+- Assimp
+- Node.js and npm (only needed for the Electron interface)
 
-## Build and Run
+The native engine's CMake configuration finds GLFW, GLM, and Assimp on your system. Install their development packages using the package manager for your operating system before building.
 
-Run the build from the `engine` directory:
+## Build the native renderer
 
-```sh
-cd engine
-cmake -S . -B build
-cmake --build build
-```
-
-Launch the executable from `engine` so relative paths to models, textures, and GLSL shaders resolve cleanly:
+Run these commands from the repository root:
 
 ```sh
-./build/opengl
+cmake -S engine -B build
+cmake --build build --target ArchRender
 ```
 
-*(If your `CMakeLists.txt` specifies a custom target or binary name, build and run that target name instead.)*
+Run the renderer from the repository root so its relative model, shader, and texture paths resolve correctly:
+
+```sh
+./build/ArchRender
+```
+
+## Run the Electron interface
+
+Build the native renderer first, then install the JavaScript dependencies and start Electron:
+
+```sh
+npm install
+npm start
+```
+
+The Electron application launches `build/ArchRender` from the repository root.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Mouse movement | Look around |
-| Scroll wheel | Adjust camera field of view |
-| `W` / `A` / `S` / `D` | Move camera forward / left / backward / right |
-| `Q` / `E` | Move camera down / up |
-| `Left Shift` | Move faster |
-| `Tab` | Toggle mouse capture / UI interaction |
-| `Escape` | Close window |
+| Mouse | Look around |
+| Scroll wheel | Change camera field of view |
+| W / S | Move forward / backward |
+| A / D | Move left / right |
+| Q / E | Move up / down |
+| Left Shift | Move forward faster |
+| F | Toggle model rotation |
+| I / J / K / L | Move the model |
+| Space | Reset the model transform |
+| Escape | Close the renderer |
 
-## Project Layout
+## Project layout
 
 ```text
-CosmosEngine/
-├── engine/
-│   ├── src/          # Main loop, physics stepping, transform & draw calls, UI
-│   ├── include/      # Object physics class, Camera, Shader, Model, and ImGui headers
-│   ├── shaders/      # Separate GLSL vertex and fragment shaders (Sun and Earth/planets)
-│   └── build/        # CMake out-of-source build directory
-├── models/         # 3D celestial models (Sun, Earth, Moon, etc.)
-└── textures/       # Surface maps and cubemap textures
+engine/       C++ renderer, headers, and GLSL shaders
+frontend/     Electron application's HTML, CSS, and JavaScript
+electron/     Electron main process and preload script
+models/       Sample 3D models
+textures/     Cubemap and model textures
 ```
 
-## Scale & Precision Notes
-
-- Keep orbital positions, velocities, masses, and `deltaTime` in `double` SI units (`m`, `kg`, `s`, $G = 6.67430 \times 10^{-11}\,\text{m}^3\,\text{kg}^{-1}\,\text{s}^{-2}$) to prevent 32-bit `float` precision loss over large distances.
-- Cast `double` world positions to `float` render coordinates only when building `glm::mat4` model matrices, and place `glm::rotate` before `glm::scale` (after `glm::translate`) so axial tilt and self-rotation apply cleanly around each body's local center.
+The cubemap face paths are configured in `engine/src/main.cpp`. Cubemaps require six square images with matching dimensions, in the order expected by the renderer: right, left, top, bottom, front, and back.
