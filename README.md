@@ -51,7 +51,6 @@ cd engine
 | `W` / `A` / `S` / `D` | Move camera forward / left / backward / right |
 | `Q` / `E` | Move camera down / up |
 | `Left Shift` | Move faster |
-| `Tab` | Toggle mouse capture / UI interaction |
 | `Escape` | Close the window |
 
 ## Project Layout
