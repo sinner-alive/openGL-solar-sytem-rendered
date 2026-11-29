@@ -10,18 +10,21 @@ public:
     // sun mass (kg), the only mass that pulls in this model
     static constexpr double MASS = 1.9885e30 ;
 
-    glm::dvec3 r{0.0 , 0.0 , 0.0} ;     // sun -> body, metres
+    glm::dvec3 r{0.0 , 0.0 , 0.0} ;     // centre -> body, metres
     glm::dvec3 vel{0.0 , 0.0 , 0.0} ;   // m/s
+    double centralMass = MASS ;         // what this body orbits (sun by default)
     bool initialized = false ;
 
     // call once: circular speed perpendicular to r
     void initCircularVelocity(const glm::dvec3 &startPos ,
-                              const glm::dvec3 &sunPos = glm::dvec3(0.0)){
+                              const glm::dvec3 &sunPos = glm::dvec3(0.0) ,
+                              double mass = MASS){
+        centralMass = mass ;
         r = startPos - sunPos ;
         double rmag = glm::length(r) ;
         if(rmag <= 0.0) return ;
 
-        double speed = std::sqrt((G * MASS) / rmag) ;
+        double speed = std::sqrt((G * centralMass) / rmag) ;
 
         // perpendicular to +X in the XZ plane
         vel = glm::dvec3(0.0 , 0.0 , speed) ;
@@ -42,7 +45,7 @@ public:
         if(rmag <= 0.0 || deltaTime <= 0.0) return currPos ;
 
         // inward acceleration: a = -(G*M / r^3) * r
-        glm::dvec3 acc = (-(G * MASS) / (rmagSq * rmag)) * r ;
+        glm::dvec3 acc = (-(G * centralMass) / (rmagSq * rmag)) * r ;
 
         // semi-implicit Euler
         vel += acc * deltaTime ;
