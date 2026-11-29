@@ -17,6 +17,7 @@
 #include <iostream>
 #include <cstring>
 #include <vector>
+#include <algorithm>
 #include <filesystem>
 #include <limits>
 
@@ -58,6 +59,7 @@ inline unsigned int TempTextureFromFile(const char *path, const std::string &dir
     }
 
     glBindTexture(GL_TEXTURE_2D, textureID);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -88,8 +90,17 @@ class Model {
         loadModel(path) ;
     }
     void Draw(Shader &shader){
-        for(Mesh &mesh : meshes)
-            mesh.Draw(shader);
+        glDepthMask(GL_TRUE);
+        for(Mesh &mesh : meshes){
+            if(mesh.diffuseColor.a >= 0.99f)
+                mesh.Draw(shader);
+        }
+        glDepthMask(GL_FALSE);
+        for(Mesh &mesh : meshes){
+            if(mesh.diffuseColor.a < 0.99f)
+                mesh.Draw(shader);
+        }
+        glDepthMask(GL_TRUE);
     }
     bool isEmpty(){
         if(meshes.empty()){
@@ -105,8 +116,9 @@ class Model {
     void loadModel(const std::string &path){
         Assimp::Importer import ;
         const std::string extension = std::filesystem::path(path).extension().string();
+        const bool isGltf = (extension == ".glb" || extension == ".gltf");
         unsigned int importFlags = aiProcess_Triangulate;
-        if(extension != ".glb" && extension != ".gltf")
+        if(!isGltf)
             importFlags |= aiProcess_FlipUVs;
         const aiScene *scene = import.ReadFile(path, importFlags) ;
         if(!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) 
@@ -170,6 +182,9 @@ class Model {
                 indices.push_back(face.mIndices[j]);
         }
 
+        glm::vec4 diffuseColor(1.0f);
+        glm::vec3 emissiveColor(0.0f);
+
         if(mesh->mMaterialIndex < scene->mNumMaterials){
             aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
             const aiTextureType diffuseType =
@@ -187,9 +202,29 @@ class Model {
             std::vector<Texture> emissiveMaps =
                 loadMaterialTextures(material, scene, aiTextureType_EMISSIVE, "texture_emissive");
             textures.insert(textures.end(), emissiveMaps.begin(), emissiveMaps.end());
+
+            aiColor4D baseColor;
+            if(material->Get(AI_MATKEY_BASE_COLOR, baseColor) == AI_SUCCESS ||
+               material->Get(AI_MATKEY_COLOR_DIFFUSE, baseColor) == AI_SUCCESS){
+                diffuseColor = glm::vec4(baseColor.r, baseColor.g, baseColor.b, baseColor.a);
+            }
+
+            float opacity = 1.0f;
+            if(material->Get(AI_MATKEY_OPACITY, opacity) == AI_SUCCESS){
+                diffuseColor.a = std::min(diffuseColor.a, opacity);
+            }
+
+            aiColor3D emissive;
+            if(material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS){
+                emissiveColor = glm::vec3(emissive.r, emissive.g, emissive.b);
+                float maxE = std::max(emissiveColor.r, std::max(emissiveColor.g, emissiveColor.b));
+                if(maxE > 1.0f)
+                    emissiveColor /= maxE;
+            }
         }
 
-        return Mesh(vertices, indices, textures);
+        const bool isPointCloud = !(mesh->mPrimitiveTypes & aiPrimitiveType_TRIANGLE);
+        return Mesh(vertices, indices, textures, diffuseColor, emissiveColor, isPointCloud);
     }
 
     std::vector<Texture> loadMaterialTextures(

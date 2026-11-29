@@ -25,13 +25,8 @@ public:
         r = startPos - sunPos ;
         double rmag = glm::length(r) ;
 
-        double speed = std::sqrt((G * centralMass) / rmag) ;
-        if(rmag <= 0.0) speed = 0 ;
-        else speed = std::sqrt((G * centralMass) / rmag) ;
-
-
-        if(name == "sun") speed = 1000000000000.0 ;
-        std::cout<<"SPEED FOR SUN IS CHANGED TO FAST TO VISUALISE\n" ;
+        double speed = 0.0 ;
+        if(rmag > 0.0) speed = std::sqrt((G * centralMass) / rmag) ;
 
         // std::cout<<" NAME :     "<<name<<" SPEED :     "<<speed<<" R mag : "<<rmag<<" Start Pos : "<<startPos.x<<" mass of the force body : "<<mass<<"\n" ;
 

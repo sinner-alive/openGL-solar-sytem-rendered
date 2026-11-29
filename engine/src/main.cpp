@@ -190,6 +190,8 @@ int main (){
     }
     stbi_set_flip_vertically_on_load(true);
     glEnable(GL_DEPTH_TEST) ;
+    glEnable(GL_BLEND) ;
+    glBlendFunc(GL_SRC_ALPHA , GL_ONE_MINUS_SRC_ALPHA) ;
 
     //^^^^^^^^^^^^^^^^^ call back fucntions 
     glfwSetFramebufferSizeCallback(window, setWindowSize);
@@ -267,7 +269,7 @@ int main (){
         else {
             curr.centerIndex = sunIndex ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M  , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , objects[sunIndex].mass , std::string(object.name)) ;
+            curr.object->initCircularVelocity(curr.pos , bodys[blackholeIndex].pos , objects[sunIndex].mass , std::string(object.name)) ;
         }
         bodys.push_back(curr) ;
     }
@@ -298,37 +300,37 @@ int main (){
         
         // the sun's real orbit is ~8e21 s long, so it gets its own time scale:
         // real orbital period / seconds you want one lap to take on screen
-        // constexpr double SUN_ORBIT_SECONDS = 120.0 ;
-        // const double sunR = glm::length(bodys[sunIndex].pos) ;
-        // const double sunPeriod = 2.0 * 3.14159265358979 * std::sqrt(sunR * sunR * sunR / (Object::G * bodys[sunIndex].object->centralMass)) ;
-        // const double sunTimeScale = sunPeriod / SUN_ORBIT_SECONDS ;
-        glm::dvec3 sunPosNormalised = bodys[sunIndex].pos / sunPosition ;
+        constexpr double SUN_ORBIT_SECONDS = 15000.0 ;
+        const double sunR = glm::length(bodys[sunIndex].pos) ;
+        const double sunPeriod = 2.0 * 3.14159265358979 * std::sqrt(sunR * sunR * sunR / (Object::G * bodys[sunIndex].object->centralMass)) ;
+        const double sunTimeScale = (sunPeriod / SUN_ORBIT_SECONDS) * (TIME_SCALE / 1.0e9) ;
+        // glm::dvec3 sunNormalised = bodys[sunIndex].pos / sunPosition ;
         
 
         for(spaceBody &body : bodys){
             if(!paused && body.centerIndex >= 0 ){
-                int shifts = body.centerIndex == earthIndex ? 8 : 1 ;
-                // TIME_SCALE = body.centerIndex = blackholeIndex ? TIME_SCALE * 7.0e10 : TIME_SCALE ;
-                if(body.centerIndex == blackholeIndex) body.pos = body.object->getRotationalPosition(body.pos , deltaTime*TIME_SCALE / shifts , bodys[sunIndex].pos) ;
+                // get the current scale wheter it is a planet or sun 
+                double currScale = (body.centerIndex == blackholeIndex) ? sunTimeScale : TIME_SCALE ;
+                double totalDt = deltaTime * currScale ;
+                double r = glm::length(body.pos) ;
+                double period = (r > 0.0) ? (2.0 * 3.14159265358979 * std::sqrt((r * r * r) / (Object::G * body.object->centralMass))) : 0.0 ;
+                int shifts = (period > 0.0) ? std::max(8 , std::min(4096 , int(std::ceil(totalDt / (period / 128.0))))) : 8 ;
                 for(int i = 0 ; i < shifts ; i++)
-                    body.pos = body.object->getRotationalPosition(body.pos , deltaTime*TIME_SCALE / shifts) ;
+                    body.pos = body.object->getRotationalPosition(body.pos , totalDt / shifts) ;
             }
-
-            // bodys[sunIndex].pos.z = bodys[sunIndex].pos.z*TIME_SCALE * 7.0e10 ;
-            glm::dvec3 sunCalculated = bodys[sunIndex].pos /sunPosition ;
-            sunPosNormalised = sunCalculated ;
+            glm::dvec3 sunCalculatedNormalised = bodys[sunIndex].pos /sunPosition ;
             glm::dvec3 worldPosition(0.0) ;
             if(body.centerIndex == blackholeIndex)
-                worldPosition = sunPosNormalised ;
+                worldPosition = sunCalculatedNormalised ;
             else if(body.centerIndex == earthIndex)
-                worldPosition = sunPosNormalised + bodys[earthIndex].pos + body.pos * body.displayScale ;
+                worldPosition = sunCalculatedNormalised + bodys[earthIndex].pos + body.pos * body.displayScale ;
             else if(body.centerIndex == sunIndex)
-                worldPosition = sunPosNormalised + body.pos ;
+                worldPosition = sunCalculatedNormalised + body.pos ;
             glm::vec3 modelPOS = glm::vec3(worldPosition / EARTH_SUN_DISTANCE_M) ;
 
             if(body.entityName == "sun"){
                 std::cout<<"sun Position "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
-                std::cout<<"Sun Calculated Update : "<<sunCalculated.x<<" "<<sunCalculated.y<<" "<<sunCalculated.z<<"\n" ;
+                std::cout<<"Sun Calculated Update : "<<sunCalculatedNormalised.x<<" "<<sunCalculatedNormalised.y<<" "<<sunCalculatedNormalised.z<<"\n" ;
             }
 
 

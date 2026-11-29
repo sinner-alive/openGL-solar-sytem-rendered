@@ -29,11 +29,19 @@ class Mesh {
     vector<Vertex> vertices ;
     vector<unsigned int > indices ;
     vector<Texture> textures ;
+    glm::vec4 diffuseColor ;
+    glm::vec3 emissiveColor ;
+    bool isPointCloud ;
 
-    Mesh(vector<Vertex>vertices , vector<unsigned int> indices , vector<Texture> textures){
+    Mesh(vector<Vertex>vertices , vector<unsigned int> indices , vector<Texture> textures,
+         glm::vec4 diffuseColor = glm::vec4(1.0f), glm::vec3 emissiveColor = glm::vec3(0.0f),
+         bool isPointCloud = false){
         this->vertices = vertices ;
         this->indices =indices ;
         this->textures = textures ;
+        this->diffuseColor = diffuseColor ;
+        this->emissiveColor = emissiveColor ;
+        this->isPointCloud = isPointCloud ;
 
         setUpMesh() ;
     }
@@ -41,7 +49,9 @@ class Mesh {
     void Draw(Shader &shader) {
         unsigned int diffuseNr = 1;
         unsigned int specularNr = 1;
+        unsigned int emissiveNr = 1;
         bool hasDiffuseTexture = false;
+        bool hasEmissiveTexture = false;
         for(unsigned int i = 0; i < textures.size(); i++)
         {
             glActiveTexture(GL_TEXTURE0 + i); // activate proper texture unit before binding
@@ -52,19 +62,33 @@ class Mesh {
                 number = std::to_string(diffuseNr++);
             else if(name == "texture_specular")
                 number = std::to_string(specularNr++);
+            else if(name == "texture_emissive")
+                number = std::to_string(emissiveNr++);
 
             glUniform1i(glGetUniformLocation(shader.ID, (name + number).c_str()), i);
             glBindTexture(GL_TEXTURE_2D, textures[i].id);
             if(name == "texture_diffuse" && textures[i].id != 0)
                 hasDiffuseTexture = true;
+            if(name == "texture_emissive" && textures[i].id != 0)
+                hasEmissiveTexture = true;
         }
         glUniform1i(glGetUniformLocation(shader.ID, "hasDiffuseTexture"), hasDiffuseTexture);
-        glUniform3f(glGetUniformLocation(shader.ID, "materialDiffuse"), 1.0f, 1.0f, 1.0f);
+        glUniform1i(glGetUniformLocation(shader.ID, "hasEmissiveTexture"), hasEmissiveTexture);
+        glUniform3f(glGetUniformLocation(shader.ID, "materialDiffuse"), diffuseColor.r, diffuseColor.g, diffuseColor.b);
+        glUniform1f(glGetUniformLocation(shader.ID, "materialAlpha"), diffuseColor.a);
+        glUniform3f(glGetUniformLocation(shader.ID, "materialEmissive"), emissiveColor.r, emissiveColor.g, emissiveColor.b);
         glActiveTexture(GL_TEXTURE0);
 
         // draw mesh
         glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+        if(isPointCloud){
+            if(!indices.empty())
+                glDrawElements(GL_POINTS, indices.size(), GL_UNSIGNED_INT, 0);
+            else
+                glDrawArrays(GL_POINTS, 0, vertices.size());
+        } else {
+            glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+        }
         glBindVertexArray(0);
     }  
     private :
@@ -77,11 +101,14 @@ class Mesh {
         glBindVertexArray(VAO);
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
 
-        glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), &vertices[0], GL_STATIC_DRAW);  
+        if(!vertices.empty())
+            glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), &vertices[0], GL_STATIC_DRAW);  
 
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), 
-                    &indices[0], GL_STATIC_DRAW);
+        if(!indices.empty()){
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), 
+                        &indices[0], GL_STATIC_DRAW);
+        }
 
         // vertex positions
         glEnableVertexAttribArray(0);	
