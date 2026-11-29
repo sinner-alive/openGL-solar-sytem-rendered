@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <glm/glm.hpp>
+#include <string>
+#include<iostream>
 
 class Object {
 public:
@@ -18,14 +20,20 @@ public:
     // call once: circular speed perpendicular to r
     void initCircularVelocity(const glm::dvec3 &startPos ,
                               const glm::dvec3 &sunPos = glm::dvec3(0.0) ,
-                              long double mass = MASS){
-        centralMass = mass * MASS ;
+                              long double mass = MASS , const std::string &name = ""){
+        centralMass = mass * MASS  ;
         r = startPos - sunPos ;
         double rmag = glm::length(r) ;
+
         double speed = std::sqrt((G * centralMass) / rmag) ;
         if(rmag <= 0.0) speed = 0 ;
         else speed = std::sqrt((G * centralMass) / rmag) ;
 
+
+        if(name == "sun") speed = 1000000000000.0 ;
+        std::cout<<"SPEED FOR SUN IS CHANGED TO FAST TO VISUALISE\n" ;
+
+        // std::cout<<" NAME :     "<<name<<" SPEED :     "<<speed<<" R mag : "<<rmag<<" Start Pos : "<<startPos.x<<" mass of the force body : "<<mass<<"\n" ;
 
         vel = glm::dvec3(0.0 , 0.0 , speed) ;
         initialized = true ;
@@ -36,7 +44,7 @@ public:
                                      double deltaTime ,
                                      const glm::dvec3 &sunPos = glm::dvec3(0.0)){
         if(!initialized){
-            initCircularVelocity(currPos , sunPos) ;
+            initCircularVelocity(currPos , sunPos , MASS ) ;
         }
 
         r = currPos - sunPos ;

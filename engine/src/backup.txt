@@ -30,7 +30,7 @@ void setWindowSize(GLFWwindow* window , int width , int height){
 }
 
 // initialise the camera 
-Camera *camera = new Camera(glm::vec3(0.0f, 0.0f, 80000.0f));
+Camera *camera = new Camera(glm::vec3(400.0f, 0.0f, 80.0f));
 float lastX = SCR_WIDTH / 2.0f ;
 float lastY = SCR_HEIGHT / 2.0f ;
 bool firstMouse = true ;
@@ -67,6 +67,10 @@ float lastPixel = 0.0f ;
 bool paused = false ;       // p toggles the simulation
 double worldTime = 0.0 ;    // only advances while the world runs
 
+double TIME_SCALE = 1.0e9 ; // scale the fps so that we can see rotation we multiply this with deltatime
+constexpr double TIME_SCALE_MIN = 1.0e6 ;   // slow enough to follow the moon
+constexpr double TIME_SCALE_MAX = 1.0e12 ;
+
 void getKey(GLFWwindow *window){
     if(glfwGetKey(window , GLFW_KEY_ESCAPE) == GLFW_PRESS){
         std::cout<<"ESCAPE KEY IS PRESSED WINDOW CLOSE \n" ;
@@ -99,6 +103,18 @@ void getKey(GLFWwindow *window){
     if(glfwGetKey(window , GLFW_KEY_E)== GLFW_PRESS){
         camera->ProcessKeyboard(DOWNWARD , deltaTime , fastForward) ;
     } ;
+    if(glfwGetKey(window , GLFW_KEY_RIGHT_SHIFT)== GLFW_PRESS){
+        camera->ProcessKeyboard(FASTFORWARD , deltaTime , true) ;
+    } ;
+    if(glfwGetKey(window , GLFW_KEY_UP) == GLFW_PRESS){
+    TIME_SCALE = std::min(TIME_SCALE * (1.0 + 2.0 * deltaTime) , TIME_SCALE_MAX) ;   // about 2x every 0.35 s held
+    }
+    if(glfwGetKey(window , GLFW_KEY_DOWN) == GLFW_PRESS){
+        TIME_SCALE = std::max(TIME_SCALE / (1.0 + 2.0 * deltaTime) , TIME_SCALE_MIN) ;
+    }
+    if(glfwGetKey(window , GLFW_KEY_R) == GLFW_PRESS){
+        TIME_SCALE = 1.0e9 ;                                                              // reset
+    }
     if(glfwGetKey(window , GLFW_KEY_RIGHT_SHIFT)== GLFW_PRESS){
         camera->ProcessKeyboard(FASTFORWARD , deltaTime , true) ;
     } ;
@@ -136,6 +152,7 @@ const objectDef objects[] = {
 
 // planet struct 
 struct spaceBody {
+    std::string entityName ;
     Model *model ;
     Object *object ;
     long double mass ;
@@ -195,13 +212,10 @@ int main (){
 
     // the physics works in real metres and seconds, the scene does not, so convert at the boundary:
     //   1 AU of real orbit = 10 scene units -> earth at 10 units, mercury 3.87, neptune 300.7
-    //   1 real second = 3.2 years          -> earth's 31.6 year orbit takes ~10 s on screen
     constexpr double ORBIT_SCALE = 20.0 ;
-    constexpr double TIME_SCALE = 1.0e8 ;
     
-    // real sizes can't all fit on screen (the sun is 109x earth), so compress them:
+
     //   displaySize = realRatio ^ 0.4  ->  sun 6.54, jupiter 2.61, earth 1.00
-    // p = 1.0 would be true scale (unviewable), p -> 0 makes everything equal.
     constexpr float SIZE_COMPRESSION = 0.4f ;
     
     // store the earth , sun and black hole index for revolving them ;
@@ -224,6 +238,7 @@ int main (){
     std::vector<spaceBody> bodys ;
     for(auto &object : objects){
         spaceBody curr ;
+        curr.entityName = object.name ;
         curr.model = new Model(ASSETS + std::string("/../models/") + object.name + ".glb") ;
         curr.object = new Object() ;
         curr.sizeScale = std::pow(object.sizeScale , SIZE_COMPRESSION) ;
@@ -237,20 +252,22 @@ int main (){
             // the moon's position is stored relative to the earth. physics keeps
             // the real distance (stretched by the same ORBIT_SCALE as the planets)
             // so it circles earth 13.4 times per earth year, like the real one.
+            // fivite the earth mass with mass of Sun cause it will be multiplied in the solar_physics.cpp
+            // static constexpr double sunMASS = 1.9885e30 ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , objects[earthIndex].mass  , std::string(object.name)) ;
             // drawing blows that distance up so the moon clears the earth mesh
             curr.displayScale = MOON_DISPLAY_DISTANCE / (object.semiMajorAU * ORBIT_SCALE) ;
         }
         else if(std::string(object.name) == "sun"){
             curr.centerIndex = blackholeIndex ;
-            curr.pos = glm::dvec3((object.semiMajorAU * EARTH_SUN_DISTANCE_M * sunPosition*ORBIT_SCALE ) + 10.0 , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
+            curr.pos = glm::dvec3((object.semiMajorAU * EARTH_SUN_DISTANCE_M * sunPosition * ORBIT_SCALE) + 10.0 , 0.0 , 0.0) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , objects[blackholeIndex].mass , std::string(object.name)) ;
         }
         else {
             curr.centerIndex = sunIndex ;
-            curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
+            curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M  , 0.0 , 0.0) ;
+            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , objects[sunIndex].mass , std::string(object.name)) ;
         }
         bodys.push_back(curr) ;
     }
@@ -278,35 +295,54 @@ int main (){
         glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "view"), 1, GL_FALSE, glm::value_ptr(view));
         glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
 
-        for(spaceBody &p : bodys){
-            // the moon circles earth in 27.3 days, only ~45 frames at this time
-            // scale, so sub-step it to keep the orbit round instead of a polygon
-            // if(!paused){
-            //     int steps = (p.centerIndex >= 0) ? 8 : 1 ;
-            //     for(int s = 0 ; s < steps ; ++s)
-            //         p.pos = p.object->getRotationalPosition(p.pos , deltaTime * TIME_SCALE / steps) ;
-            // }
+        
+        // the sun's real orbit is ~8e21 s long, so it gets its own time scale:
+        // real orbital period / seconds you want one lap to take on screen
+        // constexpr double SUN_ORBIT_SECONDS = 120.0 ;
+        // const double sunR = glm::length(bodys[sunIndex].pos) ;
+        // const double sunPeriod = 2.0 * 3.14159265358979 * std::sqrt(sunR * sunR * sunR / (Object::G * bodys[sunIndex].object->centralMass)) ;
+        // const double sunTimeScale = sunPeriod / SUN_ORBIT_SECONDS ;
+        glm::dvec3 sunPosNormalised = bodys[sunIndex].pos / sunPosition ;
+        
 
-            glm::dvec3 worldPos = p.pos ;
-            if(p.centerIndex == earthIndex) worldPos = bodys[p.centerIndex].pos + p.pos * p.displayScale /EARTH_SUN_DISTANCE_M ; // object is moon
-            if(p.centerIndex == sunIndex) worldPos = bodys[p.centerIndex].pos / sunPosition + p.pos  ; // object is Planets
-            if(p.centerIndex == blackholeIndex) worldPos = (bodys[p.centerIndex].pos + (p.pos) )  ; // object is sun
-            glm::vec3 scenePos = glm::vec3(worldPos / EARTH_SUN_DISTANCE_M) ;
-            glm::mat4 bodyModel = glm::mat4(1.0f) ;
-            bodyModel = glm::translate(bodyModel , scenePos) ;
-            bodyModel = glm::scale(bodyModel , glm::vec3(p.sizeScale)) ;
-            bodyModel = glm::rotate(bodyModel , glm::radians(float(worldTime*40.0f)) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
-            glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "model"), 1, GL_FALSE, glm::value_ptr(bodyModel));
-            p.model->Draw(*planetShader) ;
+        for(spaceBody &body : bodys){
+            if(!paused && body.centerIndex >= 0 ){
+                int shifts = body.centerIndex == earthIndex ? 8 : 1 ;
+                // TIME_SCALE = body.centerIndex = blackholeIndex ? TIME_SCALE * 7.0e10 : TIME_SCALE ;
+                for(int i = 0 ; i < shifts ; i++)
+                    body.pos = body.object->getRotationalPosition(body.pos , deltaTime*TIME_SCALE / shifts) ;
+            }
+
+            // bodys[sunIndex].pos.z = bodys[sunIndex].pos.z*TIME_SCALE * 7.0e10 ;
+            glm::dvec3 sunCalculated = bodys[sunIndex].pos /sunPosition ;
+            sunPosNormalised = sunCalculated ;
+            glm::dvec3 worldPosition(0.0) ;
+            if(body.centerIndex == blackholeIndex)
+                worldPosition = sunPosNormalised ;
+            else if(body.centerIndex == earthIndex)
+                worldPosition = sunPosNormalised + bodys[earthIndex].pos + body.pos * body.displayScale ;
+            else if(body.centerIndex == sunIndex)
+                worldPosition = sunPosNormalised + body.pos ;
+            glm::vec3 modelPOS = glm::vec3(worldPosition / EARTH_SUN_DISTANCE_M) ;
+
+            if(body.entityName == "sun"){
+                std::cout<<"sun Position "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
+                std::cout<<"Sun Calculated Update : "<<sunCalculated.x<<" "<<sunCalculated.y<<" "<<sunCalculated.z<<"\n" ;
+            }
+
+
+            glm::mat4 model(1.0f) ;
+            model = glm::translate(model , modelPOS) ;
+            model = glm::scale(model , glm::vec3(body.sizeScale)) ;
+            model = glm::rotate(model , glm::radians(float(glfwGetTime())*45.0f) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
+            glUniformMatrix4fv(glGetUniformLocation(planetShader->ID , "model") , 1 , GL_FALSE , glm::value_ptr(model)) ;
+            body.model->Draw(*planetShader) ;
         }
-
-
-
         glfwSwapBuffers(window) ;
         glfwPollEvents() ;
     }
-    delete planetShader ;
-    glfwDestroyWindow(window) ;
-    glfwTerminate() ;
-    return 0 ;
+        delete planetShader ;
+        glfwDestroyWindow(window) ;
+        glfwTerminate() ;
+        return 0 ;
 }
