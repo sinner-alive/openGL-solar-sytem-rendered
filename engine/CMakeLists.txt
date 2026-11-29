@@ -41,6 +41,10 @@ target_include_directories(opengl PRIVATE
     glad/include
 )
 
+target_compile_definitions(opengl PRIVATE
+    DIR_ASSETS="${CMAKE_SOURCE_DIR}"
+)
+
 target_link_libraries(opengl PRIVATE
     imgui
     glfw

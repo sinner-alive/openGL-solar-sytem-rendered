@@ -22,6 +22,7 @@
 const float SCR_WIDTH = 1920.0f ;
 const float SCR_HEIGHT = 1080.0f ;
 
+const std::string ASSETS = DIR_ASSETS ; 
 
 //^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ callback fucntions ^^^^^^^^^^^^^^^^^^
 void setWindowSize(GLFWwindow* window , int width , int height){
@@ -29,7 +30,7 @@ void setWindowSize(GLFWwindow* window , int width , int height){
 }
 
 // initialise the camera 
-Camera *camera = new Camera(glm::vec3(0.0f , 0.0f , 20.0f)) ;
+Camera *camera = new Camera(glm::vec3(0.0f, 0.0f, 80000.0f));
 float lastX = SCR_WIDTH / 2.0f ;
 float lastY = SCR_HEIGHT / 2.0f ;
 bool firstMouse = true ;
@@ -79,7 +80,6 @@ void getKey(GLFWwindow *window){
         std::cout<<(paused ? "P is Pressed : PAUSED \n" : "P is Pressed : RESUMED \n") ;
     }
     pWasPressed = pIsPressed ;
-    // hold left shift: every direction key moves at fast speed
     bool fastForward = glfwGetKey(window , GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ;
     if(glfwGetKey(window , GLFW_KEY_W)== GLFW_PRESS){
         camera->ProcessKeyboard(FORWARD , deltaTime , fastForward) ;
@@ -122,7 +122,7 @@ struct objectDef {
 } ;
 const objectDef objects[] = {
     {"blackhole", 0.0     , 1880.0f , 4.297e6L} ,        // centre
-    {"sun"     , 10.0f , 109.3f  , 1.0L} ,             // 26,700 ly from the black hole
+    {"sun"     , 20.0f , 109.3f  , 1.0L} ,             // 26,700 ly from the black hole
     {"mercury" , 0.38710 , 0.383f  , 1.660096e-7L} ,    //   4,879 km
     {"venus"   , 0.72333 , 0.950f  , 2.447825e-6L} ,    //  12,104 km
     {"earth"   , 1.00000 , 1.000f  , 3.003369e-6L} ,    //  12,742 km
@@ -189,7 +189,8 @@ int main (){
 
 
     // creating shader for all bodies ;
-    Shader *planetShader = new Shader("shaders/planetfrag.glsl" , "shaders/planetvert.glsl") ;
+    Shader *planetShader = new Shader(ASSETS + "/shaders/planetfrag.glsl",
+                                  ASSETS + "/shaders/planetvert.glsl");
 
 
     // the physics works in real metres and seconds, the scene does not, so convert at the boundary:
@@ -219,16 +220,19 @@ int main (){
     // sun mass is already added in the solar_physics.hpp
     constexpr double sunPosition = 1.688e9 ;         // it is in AU 
     constexpr double EARTH_SUN_DISTANCE_M = 149597870700.0 ; // 1 AU = distance in meters 
-    constexpr double SCENE_UNITS_PER_METRE = 1.0 / EARTH_SUN_DISTANCE_M ;
     
     std::vector<spaceBody> bodys ;
     for(auto &object : objects){
         spaceBody curr ;
-        curr.model = new Model(std::string("../models/") + object.name + ".glb") ;
+        curr.model = new Model(ASSETS + std::string("/../models/") + object.name + ".glb") ;
         curr.object = new Object() ;
         curr.sizeScale = std::pow(object.sizeScale , SIZE_COMPRESSION) ;
+        curr.mass = object.mass ;
 
-        if(std::string(object.name) == "moon"){
+        if(std::string(object.name) == "blackhole"){
+            curr.pos = glm::dvec3(1.0) ;
+        }
+        else if(std::string(object.name) == "moon"){
             curr.centerIndex = earthIndex ;
             // the moon's position is stored relative to the earth. physics keeps
             // the real distance (stretched by the same ORBIT_SCALE as the planets)
@@ -240,9 +244,9 @@ int main (){
         }
         else if(std::string(object.name) == "sun"){
             curr.centerIndex = blackholeIndex ;
-            curr.pos = glm::dvec3(object.semiMajorAU * EARTH_SUN_DISTANCE_M * sunPosition , 0.0 , 0.0) ;
+            curr.pos = glm::dvec3((object.semiMajorAU * EARTH_SUN_DISTANCE_M * sunPosition*ORBIT_SCALE ) + 10.0 , 0.0 , 0.0) ;
             curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , curr.mass) ;
-        } 
+        }
         else {
             curr.centerIndex = sunIndex ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
@@ -266,7 +270,7 @@ int main (){
 
 
         glm::mat4 view = camera->getViewMatrix() ;
-        glm::mat projection = glm::perspective(glm::radians(camera->Zoom), SCR_WIDTH / SCR_HEIGHT, 0.1f, 1000.0f) ;
+        glm::mat projection = glm::perspective(glm::radians(camera->Zoom), SCR_WIDTH / SCR_HEIGHT, 0.1f, 100000.0f) ;
 
 
         /////////////////////////////////Every Bodies /////////////////////
@@ -277,20 +281,22 @@ int main (){
         for(spaceBody &p : bodys){
             // the moon circles earth in 27.3 days, only ~45 frames at this time
             // scale, so sub-step it to keep the orbit round instead of a polygon
-            if(!paused){
-                int steps = (p.centerIndex >= 0) ? 8 : 1 ;
-                for(int s = 0 ; s < steps ; ++s)
-                    p.pos = p.object->getRotationalPosition(p.pos , deltaTime * TIME_SCALE / steps) ;
-            }
+            // if(!paused){
+            //     int steps = (p.centerIndex >= 0) ? 8 : 1 ;
+            //     for(int s = 0 ; s < steps ; ++s)
+            //         p.pos = p.object->getRotationalPosition(p.pos , deltaTime * TIME_SCALE / steps) ;
+            // }
 
             glm::dvec3 worldPos = p.pos ;
-            if(p.centerIndex >= 0) worldPos = bodys[p.centerIndex].pos + p.pos * p.displayScale ;   // moon -> earth
-            glm::vec3 scenePos = glm::vec3(worldPos * SCENE_UNITS_PER_METRE) ;
-            glm::mat4 planetModel = glm::mat4(1.0f) ;
-            planetModel = glm::translate(planetModel , scenePos) ;
-            planetModel = glm::scale(planetModel , glm::vec3(p.sizeScale)) ;
-            planetModel = glm::rotate(planetModel , glm::radians(float(worldTime*40.0f)) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
-            glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "model"), 1, GL_FALSE, glm::value_ptr(planetModel));
+            if(p.centerIndex == earthIndex) worldPos = bodys[p.centerIndex].pos + p.pos * p.displayScale /EARTH_SUN_DISTANCE_M ; // object is moon
+            if(p.centerIndex == sunIndex) worldPos = bodys[p.centerIndex].pos / sunPosition + p.pos  ; // object is Planets
+            if(p.centerIndex == blackholeIndex) worldPos = (bodys[p.centerIndex].pos + (p.pos) )  ; // object is sun
+            glm::vec3 scenePos = glm::vec3(worldPos / EARTH_SUN_DISTANCE_M) ;
+            glm::mat4 bodyModel = glm::mat4(1.0f) ;
+            bodyModel = glm::translate(bodyModel , scenePos) ;
+            bodyModel = glm::scale(bodyModel , glm::vec3(p.sizeScale)) ;
+            bodyModel = glm::rotate(bodyModel , glm::radians(float(worldTime*40.0f)) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
+            glUniformMatrix4fv(glGetUniformLocation(planetShader->ID, "model"), 1, GL_FALSE, glm::value_ptr(bodyModel));
             p.model->Draw(*planetShader) ;
         }
 

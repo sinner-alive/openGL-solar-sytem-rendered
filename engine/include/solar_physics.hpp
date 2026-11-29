@@ -22,11 +22,11 @@ public:
         centralMass = mass * MASS ;
         r = startPos - sunPos ;
         double rmag = glm::length(r) ;
-        if(rmag <= 0.0) return ;
-
         double speed = std::sqrt((G * centralMass) / rmag) ;
+        if(rmag <= 0.0) speed = 0 ;
+        else speed = std::sqrt((G * centralMass) / rmag) ;
 
-        // perpendicular to +X in the XZ plane
+
         vel = glm::dvec3(0.0 , 0.0 , speed) ;
         initialized = true ;
     }

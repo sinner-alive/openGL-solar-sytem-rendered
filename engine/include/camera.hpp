@@ -53,7 +53,7 @@ class Camera {
         if(isTopView) return ;
         float velocity = Speed * deltaTime ;
         float strafeVelocity = velocity * 2.0f ;
-        float fastVelocity = velocity * 30.0f ;
+        float fastVelocity = velocity * 5000.0f ;
         if(fastForward) strafeVelocity = fastVelocity ;
         if(direction == FORWARD){
             Position += Front * strafeVelocity ;
