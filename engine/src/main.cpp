@@ -30,7 +30,7 @@ void setWindowSize(GLFWwindow* window , int width , int height){
 }
 
 // initialise the camera 
-Camera *camera = new Camera(glm::vec3(400.0f, 0.0f, 80.0f));
+Camera *camera = new Camera(glm::vec3(-140.0f, 89.0f, 270.0f) , glm::vec3(0.0f, 1.0f, 0.0f) , -33.0f , -3.0f);
 float lastX = SCR_WIDTH / 2.0f ;
 float lastY = SCR_HEIGHT / 2.0f ;
 bool firstMouse = true ;
@@ -149,6 +149,20 @@ const objectDef objects[] = {
     {"neptune" , 30.0699 , 3.87f   , 5.150264e-5L} ,    //  49,244 km
     {"moon"    , 0.00257 , 0.2727f , 3.692230e-8L} ,    // 384,400 km from Earth
 } ;
+
+// const objectDef objects[] = {
+//     {"blackhole", 0.0     , 1880.0f , 4.297e6L} ,        // centre
+//     {"sun"     , 20.0f , 109.3f  , 1.0L} ,             // 26,700 ly from the black hole
+//     {"mercury" , 20.38710 , 0.383f  , 1.660096e-7L} ,    //   4,879 km
+//     {"venus"   , 20.72333 , 0.950f  , 2.447825e-6L} ,    //  12,104 km
+//     {"earth"   , 21.00000 , 1.000f  , 3.003369e-6L} ,    //  12,742 km
+//     {"mars"    , 21.52371 , 0.532f  , 3.227106e-7L} ,    //   6,779 km
+//     {"jupiter" , 25.20288 , 10.97f  , 9.545889e-4L} ,    // 139,820 km
+//     {"saturn"  , 29.53667 , 9.14f   , 2.858134e-4L} ,    // 116,460 km
+//     {"uranus"  , 39.1892 , 3.98f   , 4.365602e-5L} ,    //  50,724 km
+//     {"neptune" , 50.0699 , 3.87f   , 5.150264e-5L} ,    //  49,244 km
+//     {"moon"    , 20.00257 , 0.2727f , 3.692230e-8L} ,    // 384,400 km from Earth
+// } ;
 
 // planet struct 
 struct spaceBody {
@@ -314,7 +328,7 @@ int main (){
                 double totalDt = deltaTime * currScale ;
                 double r = glm::length(body.pos) ;
                 double period = (r > 0.0) ? (2.0 * 3.14159265358979 * std::sqrt((r * r * r) / (Object::G * body.object->centralMass))) : 0.0 ;
-                int shifts = (period > 0.0) ? std::max(8 , std::min(4096 , int(std::ceil(totalDt / (period / 128.0))))) : 8 ;
+                int shifts = (period > 0.0) ? std::max(8 , std::min(32768 , int(std::ceil(totalDt / (period / 128.0))))) : 8 ;
 
                 for(int i = 0 ; i < shifts ; i++){
                     if(body.entityName == "moon") {
@@ -346,12 +360,14 @@ int main (){
             worldPosition = sunCalculatedNormalised + body.pos ;
             glm::vec3 modelPOS = glm::vec3(worldPosition / EARTH_SUN_DISTANCE_M) ;
             
-            std::cout<<body.entityName<<" Position : "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
+            // calculating the position of all body for testing 
+            // std::cout<<body.entityName<<" Position : "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
 
             glm::mat4 model(1.0f) ;
             model = glm::translate(model , modelPOS) ;
             model = glm::scale(model , glm::vec3(body.sizeScale)) ;
-            if(!paused) model = glm::rotate(model , glm::radians(float(glfwGetTime())*45.0f) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
+            // if(!paused) 
+            model = glm::rotate(model , glm::radians(float(glfwGetTime())*45.0f) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
             glUniformMatrix4fv(glGetUniformLocation(planetShader->ID , "model") , 1 , GL_FALSE , glm::value_ptr(model)) ;
             body.model->Draw(*planetShader) ;
         }
