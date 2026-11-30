@@ -109,7 +109,7 @@ class Camera {
             savedPitch = Pitch ;
             isTopView = true ;
 
-            Position = glm::vec3(0.0f , 400.0f , 0.0f) ;
+            Position = glm::vec3(200.0f , 800.0f , 0.0f) ;
             Yaw = -90.0f ;
             Pitch = -90.0f ;
             Front = glm::vec3(0.0f , -1.0f , 0.0f) ;

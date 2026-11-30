@@ -257,7 +257,7 @@ int main (){
             // fivite the earth mass with mass of Sun cause it will be multiplied in the solar_physics.cpp
             // static constexpr double sunMASS = 1.9885e30 ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , glm::dvec3(0.0) , objects[earthIndex].mass  , std::string(object.name)) ;
+            curr.object->initCircularVelocity(curr.pos + bodys[earthIndex].pos , bodys[earthIndex].pos , objects[earthIndex].mass  , std::string(object.name)) ;
             // drawing blows that distance up so the moon clears the earth mesh
             curr.displayScale = MOON_DISPLAY_DISTANCE / (object.semiMajorAU * ORBIT_SCALE) ;
         }
@@ -269,7 +269,7 @@ int main (){
         else {
             curr.centerIndex = sunIndex ;
             curr.pos = glm::dvec3(object.semiMajorAU * ORBIT_SCALE * EARTH_SUN_DISTANCE_M  , 0.0 , 0.0) ;
-            curr.object->initCircularVelocity(curr.pos , bodys[blackholeIndex].pos , objects[sunIndex].mass , std::string(object.name)) ;
+            curr.object->initCircularVelocity(curr.pos + bodys[sunIndex].pos , bodys[sunIndex].pos , objects[sunIndex].mass , std::string(object.name)) ;
         }
         bodys.push_back(curr) ;
     }
@@ -289,7 +289,7 @@ int main (){
 
 
         glm::mat4 view = camera->getViewMatrix() ;
-        glm::mat projection = glm::perspective(glm::radians(camera->Zoom), SCR_WIDTH / SCR_HEIGHT, 0.1f, 100000.0f) ;
+        glm::mat projection = glm::perspective(glm::radians(camera->Zoom), SCR_WIDTH / SCR_HEIGHT, 0.1f, 1000.0f) ;
 
 
         /////////////////////////////////Every Bodies /////////////////////
@@ -315,29 +315,43 @@ int main (){
                 double r = glm::length(body.pos) ;
                 double period = (r > 0.0) ? (2.0 * 3.14159265358979 * std::sqrt((r * r * r) / (Object::G * body.object->centralMass))) : 0.0 ;
                 int shifts = (period > 0.0) ? std::max(8 , std::min(4096 , int(std::ceil(totalDt / (period / 128.0))))) : 8 ;
-                for(int i = 0 ; i < shifts ; i++)
-                    body.pos = body.object->getRotationalPosition(body.pos , totalDt / shifts) ;
+
+                for(int i = 0 ; i < shifts ; i++){
+                    if(body.entityName == "moon") {
+                        body.pos = body.object->getRotationalPosition(body.pos + bodys[earthIndex].pos , totalDt / shifts , bodys[earthIndex].pos , bodys[earthIndex].mass) ;
+                    }
+                    else if(body.entityName == "sun") {
+                        body.pos = body.object->getRotationalPosition(body.pos + bodys[blackholeIndex].pos , totalDt / shifts , bodys[blackholeIndex].pos , bodys[blackholeIndex].mass) ;
+                    }
+                    else if(body.entityName == "blackhole"){
+                        body.pos = body.object->getRotationalPosition(body.pos , totalDt / shifts ) ;
+                    }
+                    else {
+                        body.pos = body.object->getRotationalPosition(body.pos + bodys[sunIndex].pos , totalDt / shifts , bodys[sunIndex].pos , bodys[sunIndex].mass) ;
+                    }
+
+                    
+                    // simple without relative 
+                    // body.pos = body.object->getRotationalPosition(body.pos , totalDt / shifts ) ;
+                    
+                }
             }
             glm::dvec3 sunCalculatedNormalised = bodys[sunIndex].pos /sunPosition ;
             glm::dvec3 worldPosition(0.0) ;
             if(body.centerIndex == blackholeIndex)
-                worldPosition = sunCalculatedNormalised ;
+            worldPosition = sunCalculatedNormalised ;
             else if(body.centerIndex == earthIndex)
-                worldPosition = sunCalculatedNormalised + bodys[earthIndex].pos + body.pos * body.displayScale ;
+            worldPosition = sunCalculatedNormalised + bodys[earthIndex].pos + body.pos * body.displayScale ;
             else if(body.centerIndex == sunIndex)
-                worldPosition = sunCalculatedNormalised + body.pos ;
+            worldPosition = sunCalculatedNormalised + body.pos ;
             glm::vec3 modelPOS = glm::vec3(worldPosition / EARTH_SUN_DISTANCE_M) ;
-
-            if(body.entityName == "sun"){
-                std::cout<<"sun Position "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
-                std::cout<<"Sun Calculated Update : "<<sunCalculatedNormalised.x<<" "<<sunCalculatedNormalised.y<<" "<<sunCalculatedNormalised.z<<"\n" ;
-            }
-
+            
+            std::cout<<body.entityName<<" Position : "<<modelPOS.x<<" "<<modelPOS.y<<" "<<modelPOS.z<<"\n" ;
 
             glm::mat4 model(1.0f) ;
             model = glm::translate(model , modelPOS) ;
             model = glm::scale(model , glm::vec3(body.sizeScale)) ;
-            model = glm::rotate(model , glm::radians(float(glfwGetTime())*45.0f) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
+            if(!paused) model = glm::rotate(model , glm::radians(float(glfwGetTime())*45.0f) , glm::vec3(0.0f , 1.0f , 0.0f)) ;
             glUniformMatrix4fv(glGetUniformLocation(planetShader->ID , "model") , 1 , GL_FALSE , glm::value_ptr(model)) ;
             body.model->Draw(*planetShader) ;
         }
